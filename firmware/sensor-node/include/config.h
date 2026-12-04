@@ -38,13 +38,14 @@ static const uint8_t GATEWAY_MAC[6] = { 0x48, 0x9D, 0x31, 0xE3, 0xC9, 0x78 };
 #endif
 
 #ifdef ULTRASONIC
-#define US_TRIG_PIN       32  // Ultrasonic Trigger
+#define US_TRIG_PIN       26  // Ultrasonic Trigger (ตาม docs/wiring.md)
 #define US_ECHO_PIN       33  // Ultrasonic Echo
 #define US_INTERVAL_MS    1000
+#define OCCUPIED_CM       60  // วัดได้ใกล้กว่านี้ = มีคนอยู่ในห้อง (ตั้งใหม่ตามห้องจริง)
 #endif
 
 #ifdef WATER_LEVEL
-#define WATER_LEVEL_PIN       4   // Water level sensor
+#define WATER_LEVEL_PIN       35  // Water level sensor (ตาม docs/wiring.md, ต้องเป็น ADC1 เพราะเปิด Wi-Fi อยู่)
 #define WATER_LEVEL_INTERVAL  500
 #endif
 
