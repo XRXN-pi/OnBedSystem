@@ -21,15 +21,13 @@
 
 บอร์ดสามตัวใช้เซ็นเซอร์คนละชุดกัน จึงมีผังแยกกันสามรูป
 
-> **รูปยังอยู่ระหว่างวาดใหม่** ชุดเดิมวาดไว้ตอนที่ MQ-137 อยู่บน node และ ultrasonic กับ water level อยู่บน gateway ซึ่งย้ายที่กันหมดแล้ว **ระหว่างนี้ให้ยึดตารางด้านบนเป็นหลักเวลาต่อสาย**
-
 ![ผังต่อสาย node WC-1](img/wiring-node-wc1.png)
 
-**รูปที่ 1** ผังต่อสาย node WC-1 (ประตู) — KY-032 และ ultrasonic
+**รูปที่ 1** ผังต่อสาย node WC-1 (ประตู) — KY-032, ultrasonic (HC-SR04) และไฟเลี้ยงจาก USB
 
 ![ผังต่อสาย node WC-2](img/wiring-node-wc2.png)
 
-**รูปที่ 2** ผังต่อสาย node WC-2 (พื้น) — water level module
+**รูปที่ 2** ผังต่อสาย node WC-2 (พื้น) — water level module และไฟเลี้ยงจาก USB
 
 ![ผังต่อสาย gateway](img/wiring-gateway.png)
 
