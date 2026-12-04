@@ -10,7 +10,7 @@
 4. gateway Serial ขึ้น "[NODE] new node registered: WC-1" และ "[ESP-NOW] WC-1 ..."
 5. เปิด node WC-2 → gateway ขึ้น "[ESP-NOW] WC-2 ..."
 6. NETPIE portal → device gateway → Shadow มี wc1_*, wc2_*, temp, hum อัปเดตทุก 10 วินาที
-7. dashboard ค่าเปลี่ยนตามจริง (เอามือผ่านหน้า KY-032 ที่ประตู / เปิดขวดน้ำยาเช็ดกระจกใกล้ MQ-137 ที่ gateway / เป่าลมหายใจใส่ KY-015 / บังหน้า ultrasonic ของ WC-1 / แตะฟองน้ำเปียกบน water level ของ WC-2)
+7. dashboard ค่าเปลี่ยนตามจริง (เอามือผ่านหน้า KY-032 ที่ประตู / เปิดขวดน้ำยาเช็ดกระจกใกล้ MQ-137 ที่ gateway / เป่าลมหายใจใส่ DHT22 / บังหน้า ultrasonic ของ WC-1 / แตะฟองน้ำเปียกบน water level ของ WC-2)
 8. collect.py บันทึกลง CSV
 9. ทุกคน commit + push
 

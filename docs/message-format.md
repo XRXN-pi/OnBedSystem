@@ -36,7 +36,7 @@
 | wc1_people | จำนวนคนเดินผ่านประตูที่ node WC-1 นับได้ |
 | wcN_seq, wcN_recv | seq ล่าสุดของ node N และจำนวนข้อความที่ gateway ได้รับจาก node N ทั้งหมด |
 | wcN_online | 1 = node N ส่งข้อมูลมาใน 60 วินาทีล่าสุด |
-| temp, hum | อุณหภูมิ (°C) ความชื้น (%) จาก KY-015 ของ gateway |
+| temp, hum | อุณหภูมิ (°C) ความชื้น (%) จาก DHT22 ของ gateway |
 | occupied | 1 = มีคนอยู่ในห้อง (จาก ultrasonic ของ node WC-1) |
 | dist_cm | ระยะที่ ultrasonic วัดได้ (ซม.) |
 | leak | 1 = พื้นเปียก (จาก water level ของ node WC-2) |

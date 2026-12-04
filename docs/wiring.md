@@ -9,7 +9,7 @@
 | Gateway | MQ-137 | VCC | ESP32 VIN (5V) | |
 | Gateway | MQ-137 | GND | ESP32 GND | |
 | Gateway | MQ-137 | AO | ตัวต้านทาน 10k → GPIO34, และ GPIO34 → ตัวต้านทาน 20k → GND | voltage divider ลด 5 V เหลือ 3.3 V |
-| Gateway | KY-015 | S / ขากลาง (+) / − | GPIO4 / 3.3V / GND | |
+| Gateway | DHT22 | DATA / VCC / GND | GPIO4 / 3.3V / GND | ต้องมีตัวต้านทาน 10kΩ คร่อมระหว่าง VCC กับ DATA ถ้าโมดูลยังไม่มีมาให้ |
 | Gateway | ปุ่มหยุดฉุกเฉิน | ขา 1 / ขา 2 | GPIO14 / GND | |
 | Gateway | MOSFET module | PWM(TRIG) / GND | GPIO25 / GND ของ ESP32 | GND ต้องต่อร่วมกับ adapter |
 | Gateway | MOSFET module | VIN+ / VIN− | Adapter 12V + / − | |
@@ -33,7 +33,7 @@
 
 ![ผังต่อสาย gateway](img/wiring-gateway.png)
 
-**รูปที่ 3** ผังต่อสาย gateway — MQ-137, KY-015, ปุ่มหยุดฉุกเฉิน, พัดลมและภาคจ่ายไฟ
+**รูปที่ 3** ผังต่อสาย gateway — MQ-137, DHT22, ปุ่มหยุดฉุกเฉิน, พัดลมและภาคจ่ายไฟ
 
 ## จุดที่ต้องระวัง
 

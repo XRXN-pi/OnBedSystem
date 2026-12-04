@@ -1,5 +1,5 @@
 // OnBedSystem — Gateway
-// รับข้อมูลจาก sensor node (ESP-NOW) + อ่านเซ็นเซอร์ของตัวเอง (KY-015, ultrasonic, water level) + คุมพัดลม + ส่งขึ้น NETPIE
+// รับข้อมูลจาก sensor node (ESP-NOW) + อ่านเซ็นเซอร์ของตัวเอง (MQ-137, DHT22) + คุมพัดลม + ส่งขึ้น NETPIE
 // ใช้ FreeRTOS 3 task (E1), buffer ตอนเน็ตหลุด (E4), TLS (E5), OTA (E6)
 
 #include <Arduino.h>
@@ -365,7 +365,7 @@ void espNowTask(void *) {
   }
 }
 
-// Priority 2: อ่านเซ็นเซอร์ของ gateway (MQ-137, KY-015) + คุมพัดลม — ต้องตอบสนองทันทีโดยไม่รอเน็ต
+// Priority 2: อ่านเซ็นเซอร์ของ gateway (MQ-137, DHT22) + คุมพัดลม — ต้องตอบสนองทันทีโดยไม่รอเน็ต
 void fanTask(void *) {
   uint32_t lastDhtMs = 0, highSinceMs = 0;
   for (;;) {
@@ -375,7 +375,7 @@ void fanTask(void *) {
     float odor = readOdor();
 #endif
     float t = NAN, h = NAN;
-    if (millis() - lastDhtMs >= 2000) {  // DHT11 อ่านได้ไม่ถี่กว่า 1 วินาที อ่านทุก 2 วินาทีพอ
+    if (millis() - lastDhtMs >= 2000) {  // DHT22 อ่านได้ไม่ถี่กว่าทุก 2 วินาที
       lastDhtMs = millis();
       t = dht.readTemperature();
       h = dht.readHumidity();

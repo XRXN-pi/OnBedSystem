@@ -1,5 +1,5 @@
 """จำลอง gateway: สร้างข้อมูลห้องน้ำปลอมที่สมจริง ใช้ทดสอบ dashboard และ AI โดยไม่ต้องมีบอร์ด
-MQ-137 และ KY-015 อยู่ที่ gateway (field `odor`, `temp`, `hum`)
+MQ-137 และ DHT22 อยู่ที่ gateway (field `odor`, `temp`, `hum`)
 node WC-1 (ประตู) ส่ง `wc1_people`, `occupied`, `dist_cm` และ node WC-2 (พื้น) ส่ง `leak`
 
 โหมด 1 ส่งขึ้น NETPIE (ทดสอบ dashboard / service.py):

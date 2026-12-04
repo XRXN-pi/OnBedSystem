@@ -2,8 +2,8 @@
 #include <Arduino.h>
 
 // ---------- ขา GPIO ----------
-#define DHT_PIN     4    // KY-015 ขา S (สัญญาณ)
-#define DHT_TYPE    DHT11 // KY-015 ใช้ชิป DHT11
+#define DHT_PIN     4    // DHT22 ขา DATA
+#define DHT_TYPE    DHT22 // เซ็นเซอร์อุณหภูมิ/ความชื้น DHT22 (AM2302)
 #define MQ_PIN      34   // MQ-137 ขา AO (ผ่าน voltage divider 10k/20k, ต้องเป็น ADC1)
 #define FAN_PIN    25   // ไป MOSFET module ขา SIG/IN
 #define BUTTON_PIN 14   // ปุ่มหยุดฉุกเฉิน (อีกขาต่อ GND)
