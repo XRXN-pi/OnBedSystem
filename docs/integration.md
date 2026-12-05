@@ -22,8 +22,12 @@
 | gateway ได้ข้อมูลแต่ dashboard ไม่ขึ้น | Shadow ใน portal อัปเดตไหม → ถ้าใช่ ปัญหาอยู่ที่ datasource ของ dashboard |
 | collect.py ไม่ได้ข้อมูล | device `ai-service` อยู่ group เดียวกับ `gateway` ไหม |
 
-# log
+## Log
 **รูปแบบ**
-```- 2026-11-20 18:30 node WC-2 ส่ง FAILED → MAC ใน config.h พิมพ์ผิด 1 หลัก → แก้แล้วแฟลชใหม่ ผ่าน```
-- 2026-11-20 12:30 run code ไม่ผ่าน → แก้ environment แล้วรันผ่าน
-- 2026-11-20 13:04 BUTTON_PIN กดแล้วเป็นปุ่มเพิ่มไฟ → แก้ code
+```
+- 2026-11-20 18:30 node WC-2 ส่ง FAILED → MAC ใน config.h พิมพ์ผิด 1 หลัก → แก้แล้วแฟลชใหม่ ผ่าน
+```
+
+- 2026-11-20 12:30 run code ไม่ผ่าน → environment ไม่ใช่ของ project → แก้ environment แล้วรันผ่าน
+- 2026-11-20 13:04 BUTTON_PIN กดแล้วเป็นปุ่มเพิ่มไฟ → แก้ code main.cpp → รันผ่าน
+- 2026-11-20 13:28 HC-SR04 ส่งค่าเป็น 0 → voltage divider → เอา voltage divider ออก แล้วรันได้
