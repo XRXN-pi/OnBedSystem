@@ -73,7 +73,22 @@ void UltrasonicTaskCode(void* pvParameters) {
 #endif
 
 #ifdef WATER_LEVEL
+TaskHandle_t WaterlevelTask;
+QueueHandle_t WaterlevelQueue = NULL;
 
+void WaterlevelTaskCode(void* pvParameters) {
+  WaterlevelQueue = xQueueCreate(REPORT_INTERVAL_MS / WATER_LEVEL_INTERVAL_MS * (MAX_ATTEMPTS + 2), sizeof(int));
+
+  for (;;) {
+    int data = analogRead(WATER_LEVEL_PIN); //--
+    if (uxQueueSpacesAvailable(WaterlevelQueue) == 0) {
+      int _;
+      xQueueReceive(WaterlevelQueue, &_, (TickType_t)10);
+    }
+    xQueueSend(WaterlevelQueue, &data, (TickType_t)10);
+    delay(WATER_LEVEL_INTERVAL_MS);
+  }
+}
 #endif
 
 #pragma region telemetry
@@ -93,13 +108,19 @@ void buildDocument(JsonDocument& doc) {
   if (UltrasonicQueue != NULL) {
     us_data value;
     while (xQueueReceive(UltrasonicQueue, &value, (TickType_t)10) == pdTRUE) {
-      auto obj = doc["ultrasonic"].add<JsonObject>();
+      JsonObject obj = doc["ultrasonic"].add<JsonObject>();
       obj["dist_cm"] = value.dist_cm;
       obj["occupied"] = value.occupied;
     }
   }
 #endif
 #ifdef WATER_LEVEL
+  if (WaterlevelQueue != NULL) {
+    int value;
+    while (xQueueReceive(WaterlevelQueue, &value, (TickType_t)10) == pdTRUE) {
+      doc["waterlevel"].add(value);
+    }
+  }
 #endif
 }
 
@@ -118,6 +139,13 @@ void restoreStore(JsonDocument& doc) {
   }
 #endif
 #ifdef WATER_LEVEL
+  if (WaterlevelQueue != NULL) {
+    JsonArray wlData = doc["waterlevel"];
+    for (int i = wlData.size(); i >= 0 && uxQueueSpacesAvailable(WaterlevelQueue) > 0; i--) {
+      int data = wlData[i];
+      xQueueSendToFront(WaterlevelQueue, &data, (TickType_t)10);
+    }
+  }
 #endif
 }
 
@@ -232,6 +260,10 @@ void setup() {
   attachInterrupt(digitalPinToInterrupt(BEAM_PIN), onBeamBreak, FALLING);
 #endif
 
+#ifdef WATER_LEVEL
+  pinMode(WATER_LEVEL_PIN, INPUT_PULLUP); //--
+#endif
+
   WiFi.mode(WIFI_STA);
   Serial.print("MAC: ");
   Serial.println(WiFi.macAddress());
@@ -250,11 +282,22 @@ void setup() {
 #ifdef ULTRASONIC
   xTaskCreate(
     UltrasonicTaskCode,
-    "TelemetryTask",
+    "UltrasonicTask",
     10000,
     NULL,
     2,
     &UltrasonicTask
+  );
+#endif
+
+#ifdef WATER_LEVEL
+  xTaskCreate(
+    WaterlevelTaskCode,
+    "WaterLevelTask",
+    10000,
+    NULL,
+    2,
+    &WaterlevelTask
   );
 #endif
 }
