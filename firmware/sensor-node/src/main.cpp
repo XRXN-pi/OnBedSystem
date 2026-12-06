@@ -43,23 +43,30 @@ void returnBeamCount(uint32_t n) {
 #ifdef ULTRASONIC
 #include <Ultrasonic.h>
 
-Ultrasonic us(US_TRIG_PIN, US_ECHO_PIN);
+const unsigned int usTimeout = 20000UL;
+constexpr const unsigned int maxDist = usTimeout / CM / 2;
+
+Ultrasonic us(US_TRIG_PIN, US_ECHO_PIN, usTimeout);
 TaskHandle_t UltrasonicTask;
 QueueHandle_t UltrasonicQueue = NULL;
 
-// สรุปสถานะล่าสุดไว้ให้ telemetry ใช้ (gateway รอฟิลด์ occupied กับ dist_cm)
-volatile int usLastCm = -1;    // ระยะที่อ่านได้ล่าสุด, -1 = ยังไม่ได้อ่าน หรืออ่านไม่ได้
-volatile int usOccupied = 0;   // 1 = มีคนอยู่ในห้อง
+struct us_data {
+  int dist_cm;
+  bool occupied;
+};
 
 void UltrasonicTaskCode(void* pvParameters) {
-  UltrasonicQueue = xQueueCreate(REPORT_INTERVAL_MS / US_INTERVAL_MS * (MAX_ATTEMPTS + 2), sizeof(int));
+  UltrasonicQueue = xQueueCreate(REPORT_INTERVAL_MS / US_INTERVAL_MS * (MAX_ATTEMPTS + 2), sizeof(us_data));
 
   for (;;) {
     int value = us.read(CM);
-    usLastCm = value;
-    // ไกลเกินระยะหรืออ่านไม่ได้ จะได้ 0 จึงต้องเช็ก > 0 ก่อน ไม่ให้นับเป็นมีคน
-    usOccupied = (value > 0 && value < OCCUPIED_CM) ? 1 : 0;
-    xQueueSend(UltrasonicQueue, &value, (TickType_t)10);
+    if (value >= maxDist * 0.9) value = -1;
+    us_data data = { .dist_cm = value, .occupied = (value > 0 && value < OCCUPIED_CM) };
+    if (uxQueueSpacesAvailable(UltrasonicQueue) == 0) {
+      us_data _;
+      xQueueReceive(UltrasonicQueue, &_, (TickType_t)10);
+    }
+    xQueueSend(UltrasonicQueue, &data, (TickType_t)10);
     delay(US_INTERVAL_MS);
   }
 }
@@ -84,13 +91,31 @@ void buildDocument(JsonDocument& doc) {
 #endif
 #ifdef ULTRASONIC
   if (UltrasonicQueue != NULL) {
-    int value;
+    us_data value;
     while (xQueueReceive(UltrasonicQueue, &value, (TickType_t)10) == pdTRUE) {
-      doc["ultrasonic"].add(value);
+      auto obj = doc["ultrasonic"].add<JsonObject>();
+      obj["dist_cm"] = value.dist_cm;
+      obj["occupied"] = value.occupied;
     }
   }
-  doc["occupied"] = usOccupied;
-  doc["dist_cm"] = usLastCm < 0 ? 0 : usLastCm;
+#endif
+#ifdef WATER_LEVEL
+#endif
+}
+
+void restoreStore(JsonDocument& doc) {
+#ifdef IR_BEAM
+  returnBeamCount(beamTaken);  // ส่งไม่สำเร็จ เก็บจำนวนคนไว้ส่งรอบหน้า
+#endif
+#ifdef ULTRASONIC
+  if (UltrasonicQueue != NULL) {
+    JsonArray usData = doc["ultrasonic"];
+    for (int i = usData.size(); i >= 0 && uxQueueSpacesAvailable(UltrasonicQueue) > 0; i--) {
+      JsonObject obj = usData[i];
+      us_data data = { .dist_cm = obj["dist_cm"], .occupied = obj["occupied"] };;
+      xQueueSendToFront(UltrasonicQueue, &data, (TickType_t)10);
+    }
+  }
 #endif
 #ifdef WATER_LEVEL
 #endif
@@ -186,9 +211,7 @@ void TelemetryTaskCode(void* pvParameters) {
     if (ok) {
       failStreak = 0;
     } else {
-#ifdef IR_BEAM
-      returnBeamCount(beamTaken);  // ส่งไม่สำเร็จ เก็บจำนวนคนไว้ส่งรอบหน้า
-#endif
+      restoreStore(doc);
       if (++failStreak >= FAILS_BEFORE_RESCAN) {
         Serial.println("Gateway unreachable, rescanning channel...");
         findGatewayChannel();
