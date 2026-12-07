@@ -6,6 +6,7 @@ build/
 
 # ความลับ ห้าม commit
 *secrets.*
+!*secrets.example.*
 .env
 
 # Python
