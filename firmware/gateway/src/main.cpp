@@ -13,6 +13,8 @@
 #include <DHT.h>
 #include <time.h>
 #include <sys/time.h>
+#include <esp_system.h>
+#include <esp_attr.h>
 #include "config.h"
 #include "secrets.h"
 #include "discord.h"
@@ -69,6 +71,8 @@ volatile bool emergencyStop = false;
 volatile bool estopChanged = false;
 volatile bool leakAlertPending = false;
 volatile bool dryAlertPending = false;
+volatile bool sensorFault = false;        // MQ-137 อ่านค่าผิดปกติ (สายหลุด)
+volatile bool sensorAlertPending = false;
 
 QueueHandle_t rawQueue;        // ESP-NOW callback → espNowTask
 SemaphoreHandle_t stateMutex;  // กันสอง task เขียนข้อมูลชนกัน
@@ -123,13 +127,27 @@ void onDataRecv(const uint8_t *mac, const uint8_t *data, int len) {
 }
 
 // ปุ่มหยุดฉุกเฉิน: กดครั้งแรก = หยุด, กดอีกครั้ง = กลับมาทำงาน
-volatile uint32_t lastButtonMs = 0;
-void IRAM_ATTR onButton() {
-  uint32_t now = millis();
-  if (now - lastButtonMs > 300) {
-    emergencyStop = !emergencyStop;
-    estopChanged = true;
-    lastButtonMs = now;
+// เดิมใช้ interrupt ขอบขาลง สัญญาณรบกวนสั้นๆ บนสายปุ่มจึงทำให้ e-stop ติดเอง (T12, 6 ธ.ค. 22:40)
+// ตอนนี้อ่านขาทุก 10 ms: ต้องเป็น LOW ต่อเนื่อง BUTTON_HOLD_MS และต้องปล่อยก่อนถึงกดครั้งใหม่ได้
+void buttonTask(void *) {
+  uint32_t lowMs = 0, highMs = 0;
+  bool armed = false;   // ต้องเห็นปุ่มถูกปล่อยก่อน (กันกดค้างตอนเปิดเครื่อง)
+  for (;;) {
+    if (digitalRead(BUTTON_PIN) == LOW) {
+      highMs = 0;
+      lowMs += 10;
+      if (armed && lowMs >= BUTTON_HOLD_MS) {
+        emergencyStop = !emergencyStop;
+        estopChanged = true;
+        armed = false;
+        Serial.printf("[BUTTON] emergency stop %s\n", emergencyStop ? "ON" : "OFF");
+      }
+    } else {
+      lowMs = 0;
+      highMs += 10;
+      if (highMs >= BUTTON_HOLD_MS) armed = true;
+    }
+    vTaskDelay(pdMS_TO_TICKS(10));
   }
 }
 
@@ -175,7 +193,10 @@ float readRs(float v) {
 float readOdor() {
   float v = readSensorVolt();
   if (v < 0.05f) return -1.0f;
-  return MQ_R0 / readRs(v);
+  float odor = MQ_R0 / readRs(v);
+  // ค่าที่เป็นไปไม่ได้ = สายหลุด: ถอด AO แล้วขา ADC ลอยได้ ~0.2, ถอด GND ได้ ~13 (T10)
+  if (odor < ODOR_FAULT_MIN || odor > ODOR_FAULT_MAX) return -1.0f;
+  return odor;
 }
 
 int fallbackLevel(float maxOdor) {
@@ -199,9 +220,40 @@ void applyFan(int level) {
 // ส่วนที่ 5: buffer ตอนเน็ตหลุด (store-and-forward, E4)
 // =====================================================================
 
-Snapshot ring[RING_SIZE];
-int ringHead = 0;   // ตำแหน่งข้อมูลเก่าสุด
-int ringCount = 0;
+// เก็บใน RAM ส่วน noinit: ไม่ถูกล้างตอนรีสตาร์ทแบบ software (crash, watchdog, OTA) ข้อมูลที่ค้างจึงไม่หาย (T7)
+// ถ้าไฟดับจริงข้อมูลจะหาย ตอนเปิดเครื่องจึงตรวจ magic และค่าให้สมเหตุสมผลก่อนใช้
+#define RING_MAGIC 0x0B3D5EEDUL
+__NOINIT_ATTR Snapshot ring[RING_SIZE];
+__NOINIT_ATTR int ringHead;    // ตำแหน่งข้อมูลเก่าสุด
+__NOINIT_ATTR int ringCount;
+__NOINIT_ATTR uint32_t ringMagic;
+esp_reset_reason_t bootReason;
+
+void bufferInit() {
+  bootReason = esp_reset_reason();
+  bool keep = bootReason != ESP_RST_POWERON && bootReason != ESP_RST_BROWNOUT &&
+              ringMagic == RING_MAGIC && ringCount >= 0 && ringCount <= RING_SIZE &&
+              ringHead >= 0 && ringHead < RING_SIZE;
+  if (!keep) {
+    ringHead = 0;
+    ringCount = 0;
+    ringMagic = RING_MAGIC;
+  }
+  Serial.printf("[BOOT] reset reason %d, buffer %s (%d)\n", (int)bootReason, keep ? "kept" : "cleared", ringCount);
+}
+
+const char *resetReasonName(esp_reset_reason_t r) {
+  switch (r) {
+    case ESP_RST_POWERON:  return "เปิดเครื่อง/เสียบไฟ";
+    case ESP_RST_SW:       return "สั่งรีสตาร์ท (เช่น OTA)";
+    case ESP_RST_PANIC:    return "โปรแกรม crash";
+    case ESP_RST_INT_WDT:
+    case ESP_RST_TASK_WDT:
+    case ESP_RST_WDT:      return "watchdog (โปรแกรมค้าง)";
+    case ESP_RST_BROWNOUT: return "ไฟตก";
+    default:               return "อื่นๆ";
+  }
+}
 
 void bufferPush(const Snapshot &s) {
   int idx = (ringHead + ringCount) % RING_SIZE;
@@ -381,6 +433,13 @@ void fanTask(void *) {
       h = dht.readHumidity();
     }
 
+    bool fault = odor < 0;
+    if (fault != sensorFault) {
+      sensorFault = fault;
+      if (millis() > 60000) sensorAlertPending = true;  // ช่วงอุ่นเครื่อง MQ-137 นาทีแรกไม่แจ้ง Discord
+      Serial.printf("[MQ-137] %s\n", fault ? "FAULT (wire loose?)" : "back to normal");
+    }
+
     xSemaphoreTake(stateMutex, portMAX_DELAY);
     odorValue = odor;
     if (!isnan(t) && !isnan(h)) {
@@ -409,10 +468,28 @@ void fanTask(void *) {
 
 // Priority 1 (ต่ำสุด): เน็ต, MQTT, แจ้งเตือน, OTA — งานที่รอได้ ไม่ควรไปบล็อกงานอื่น
 void cloudTask(void *) {
-  uint32_t lastPublishMs = 0;
+  uint32_t lastPublishMs = 0, wifiDownSinceMs = 0, lastWifiRetryMs = 0;
   bool otaStarted = false;
+  bool bootReported = false;
   for (;;) {
     bool wifiOk = WiFi.status() == WL_CONNECTED;
+    // autoReconnect ช่วยเฉพาะตอนที่เคยต่อได้แล้วหลุด ถ้าต่อไม่ติดตั้งแต่เปิดเครื่อง (เช่น หลัง OTA) จะไม่ลองใหม่เอง
+    if (wifiOk) {
+      wifiDownSinceMs = 0;
+    } else {
+      if (wifiDownSinceMs == 0) wifiDownSinceMs = millis();
+      if (millis() - wifiDownSinceMs > WIFI_RETRY_MS && millis() - lastWifiRetryMs > WIFI_RETRY_MS) {
+        lastWifiRetryMs = millis();
+        Serial.println("[WiFi] still down, reconnecting...");
+        WiFi.disconnect();
+        WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+      }
+    }
+    if (!wifiOk && otaStarted) {
+      // Wi-Fi หลุด: ปิด OTA ไว้ก่อน พอต่อใหม่จะเปิดใหม่ (ถ้าไม่ทำ OTA จะไม่ตอบหลังต่อ Wi-Fi ใหม่)
+      ArduinoOTA.end();
+      otaStarted = false;
+    }
     if (wifiOk) {
       if (!otaStarted) {
         ArduinoOTA.begin();
@@ -440,6 +517,16 @@ void cloudTask(void *) {
       if (leakAlertPending) { leakAlertPending = false; sendDiscord(MSG_LEAK); }
       if (dryAlertPending)  { dryAlertPending = false;  sendDiscord(MSG_LEAK_DRY); }
       if (estopChanged)     { estopChanged = false;     sendDiscord(emergencyStop ? MSG_ESTOP_ON : MSG_ESTOP_OFF); }
+      if (sensorAlertPending) { sensorAlertPending = false; sendDiscord(sensorFault ? MSG_SENSOR_FAULT : MSG_SENSOR_OK); }
+      if (!bootReported && mqtt.connected()) {
+        bootReported = true;
+        if (bootReason != ESP_RST_POWERON) {   // รีสตาร์ทเองหรือหลัง OTA: แจ้งสาเหตุ ไว้หาต้นเหตุ (T7)
+          char msg[160];
+          snprintf(msg, sizeof(msg), "🔄 " ROOM_NAME ": gateway รีสตาร์ท (สาเหตุ: %s) ข้อมูลค้างใน buffer %d รอบ",
+                   resetReasonName(bootReason), ringCount);
+          sendDiscord(msg);
+        }
+      }
     }
     vTaskDelay(pdMS_TO_TICKS(20));
   }
@@ -488,8 +575,8 @@ void setup() {
     delay(1000);
   }
 #endif
+  bufferInit();
   pinMode(BUTTON_PIN, INPUT_PULLUP);
-  attachInterrupt(digitalPinToInterrupt(BUTTON_PIN), onButton, FALLING);
   ledcSetup(FAN_CH, FAN_PWM_FREQ, 8);
   ledcAttachPin(FAN_PIN, FAN_CH);
   ledcWrite(FAN_CH, 0);
@@ -542,6 +629,7 @@ void setup() {
   // Tasks: ชื่อ, stack, priority
   xTaskCreatePinnedToCore(espNowTask, "espnow", 4096, NULL, 3, NULL, 1);
   xTaskCreatePinnedToCore(fanTask, "fan", 4096, NULL, 2, NULL, 1);
+  xTaskCreatePinnedToCore(buttonTask, "button", 2048, NULL, 2, NULL, 1);
   xTaskCreatePinnedToCore(cloudTask, "cloud", 10240, NULL, 1, NULL, 1);
 #ifdef FAKE_NODES
   xTaskCreatePinnedToCore(fakeNodeTask, "fake", 3072, NULL, 1, NULL, 1);

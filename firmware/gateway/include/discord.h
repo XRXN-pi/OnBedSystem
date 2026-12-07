@@ -7,6 +7,8 @@
 #define MSG_LEAK_DRY  "✅ " ROOM_NAME ": พื้นแห้งแล้ว"
 #define MSG_ESTOP_ON  "🛑 " ROOM_NAME ": มีการกดปุ่มหยุดพัดลมฉุกเฉิน"
 #define MSG_ESTOP_OFF "▶️ " ROOM_NAME ": ยกเลิกหยุดฉุกเฉิน พัดลมกลับมาทำงาน"
+#define MSG_SENSOR_FAULT "⚠️ " ROOM_NAME ": เซ็นเซอร์กลิ่น (MQ-137) อ่านค่าผิดปกติ สายอาจหลุด"
+#define MSG_SENSOR_OK    "✅ " ROOM_NAME ": เซ็นเซอร์กลิ่นกลับมาปกติ"
 
 // ส่งข้อความเข้า Discord channel ผ่าน webhook คืนค่า true ถ้าส่งสำเร็จ
 bool sendDiscord(const String &text);

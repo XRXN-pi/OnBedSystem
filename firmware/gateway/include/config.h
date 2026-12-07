@@ -28,11 +28,16 @@ static const uint8_t FAN_DUTY[4] = {0, 110, 180, 255};  // ระดับ 0=ป
 // ---------- เกณฑ์ ----------
 #define ODOR_MID  1.5f        // fallback: ค่ากลิ่นเกินนี้ → พัดลมระดับ 2
 #define ODOR_HIGH 2.5f        // fallback: ค่ากลิ่นเกินนี้ → พัดลมระดับ 3
+// ค่าที่เป็นไปไม่ได้ = สายหลุด (ทดสอบ T10: ถอด AO ได้ 0.19, ถอด GND ได้ 13) อากาศสะอาด ≈ 1.0
+#define ODOR_FAULT_MIN 0.4f
+#define ODOR_FAULT_MAX 12.0f
 
 // ---------- เวลา ----------
 #define PUBLISH_INTERVAL_MS 10000   // ส่งขึ้น cloud ทุก 10 วินาที
 #define NODE_TIMEOUT_MS     60000   // node เงียบเกิน 60 วินาที = offline
 #define AI_TIMEOUT_MS       120000  // ไม่ได้คำสั่ง AI เกิน 2 นาที → ใช้ fallback
+#define BUTTON_HOLD_MS      80      // ปุ่มฉุกเฉินต้องกดค้าง ≥ 80 ms ถึงนับ (สัญญาณรบกวนสั้นกว่านี้ไม่นับ, T12)
+#define WIFI_RETRY_MS       15000   // Wi-Fi หลุดเกิน 15 วินาที → สั่งต่อใหม่ทุก 15 วินาที (T13: หลัง OTA ไม่ต่อเอง)
 
 // ---------- อื่นๆ ----------
 #define MAX_NODES 4     // รองรับ sensor node ได้สูงสุด 4 ตัว
