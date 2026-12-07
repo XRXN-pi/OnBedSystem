@@ -31,7 +31,7 @@
 
 | คัดลอกจาก | ไปเป็น |
 | --- | --- |
-| `starter-code/firmware/gateway/include/secrets.example.h` | `firmware/gateway/include/secrets.h` |
+| `firmware/gateway/include/secrets.example.h` | `firmware/gateway/include/secrets.h` |
 | `ai/config_secrets.example.py` | `ai/config_secrets.py` |
 | `tools/gateway_secrets.example.py` | `tools/gateway_secrets.py` |
 
@@ -59,6 +59,7 @@ cd ai
 pip install -r requirements.txt     # ถ้าไม่รันโมเดล ใช้ requirements-light.txt
 python collect.py                   # เก็บข้อมูลลง CSV
 python service.py                   # AI closed loop
+python watchdog.py                  # เฝ้าระบบ แจ้ง Discord เมื่อมีปัญหา และเปิด collect.py ใหม่ถ้าหยุด
 ```
 
 ### ทดสอบโดยไม่มีฮาร์ดแวร์
