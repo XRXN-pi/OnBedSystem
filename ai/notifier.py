@@ -42,7 +42,7 @@ def hhmm() -> str:
 
 def msg_clean_now(people_60m: int) -> str:
     return (f"🧹 {ROOM_NAME}: ควรทำความสะอาดตอนนี้\n"
-            f"มีผู้ใช้ {people_60m} ครั้งในชั่วโมงที่ผ่านมา และกลิ่นกำลังเพิ่มขึ้น ({hhmm()})")
+            f"มีผู้ใช้ประมาณ {people_60m} คนในชั่วโมงที่ผ่านมา และกลิ่นกำลังเพิ่มขึ้น ({hhmm()})")
 
 
 def msg_clean_soon() -> str:

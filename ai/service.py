@@ -66,7 +66,8 @@ def predict_and_command(client, latest: dict):
     fan, status = decide(pred)
     client.publish(TOPIC_CMD, json.dumps({"fan": fan, "status": status, "pred": round(pred, 3)}))
     print(f"[AI] odor now={m['odor'].iloc[-1]:.2f} → อีก 30 นาที={pred:.2f}  fan={fan} status={status}")
-    people_60m = int(m["people"].tail(60).sum())
+    # เซ็นเซอร์ประตูนับทั้งตอนเข้าและออก (1 คน = 2 ครั้ง) จึงหาร 2 เป็นจำนวนผู้ใช้ ปัดขึ้นเผื่อคนที่ยังอยู่ในห้อง
+    people_60m = (int(m["people"].tail(60).sum()) + 1) // 2
 
     # แจ้งแม่บ้านเมื่อถึงเวลาทำความสะอาด แต่ไม่แจ้งตอนมีคนอยู่ในห้อง
     if status == "now" and int(latest.get("occupied", 0)) == 0:
