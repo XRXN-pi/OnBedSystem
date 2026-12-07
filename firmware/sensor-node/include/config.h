@@ -68,7 +68,7 @@ static const uint8_t GATEWAY_MAC[6] = { 0x48, 0x9D, 0x31, 0xE3, 0xC9, 0x78 };
 #define US_MISS_TOLERANCE 3   // อ่านไม่ได้ติดกันไม่เกิน 3 ครั้ง ยังใช้ค่าล่าสุดที่อ่านได้ (กัน occupied กระพริบ)
 #endif
 #define OCCUPIED_CM       60  // วัดได้ใกล้กว่านี้ = มีคนอยู่ในห้อง (ตั้งใหม่ตามห้องจริง)
-#define US_MAX_CM         350 // ไลบรารีรอ echo 20 ms ถ้าไม่ได้ echo จะคืน ~357 → ค่าตั้งแต่นี้ขึ้นไป = อ่านไม่ได้
+// ระยะสูงสุดที่อ่านได้คำนวณจาก timeout ใน main.cpp (usTimeout / maxDist ตามโค้ดของ branch sensor-node)
 // นับคนจาก ultrasonic (PEOPLE_FROM_US): เรียนรู้ระยะตอนว่าง (baseline) เอง ไม่ต้องตั้งตามห้อง
 #define US_PASS_DELTA_CM  25  // ใกล้กว่า baseline เกิน 25 ซม. = มีคนอยู่หน้าเซ็นเซอร์
 #define US_PASS_CONFIRM   2   // ต้องเห็นติดกัน 2 ครั้ง (0.2 วินาที) ถึงนับ กันค่ากระโดดครั้งเดียว
@@ -82,7 +82,7 @@ static const uint8_t GATEWAY_MAC[6] = { 0x48, 0x9D, 0x31, 0xE3, 0xC9, 0x78 };
 
 #ifdef WATER_LEVEL
 #define WATER_LEVEL_PIN       35  // Water level sensor (ตาม docs/wiring.md, ต้องเป็น ADC1 เพราะเปิด Wi-Fi อยู่)
-#define WATER_LEVEL_INTERVAL  500   // อ่านค่าทุก 0.5 วินาที
+#define WATER_LEVEL_INTERVAL_MS  500  // อ่านค่าทุก 0.5 วินาที (branch sensor-node ตั้ง 1000; ใช้ 500 เพื่อให้แจ้งพื้นเปียกภายใน ~1 วินาที ตาม T3)
 #define LEAK_THRESHOLD        1000  // ค่า ADC มากกว่านี้ = พื้นเปียก (แห้ง ~180 / ฟองน้ำเปียก ~1950 ตั้งใหม่ตามห้องจริง)
 #define LEAK_CONFIRM_READS    2     // ต้องอ่านได้ค่าใหม่ติดกัน 2 ครั้ง (~1 วินาที) ถึงเปลี่ยนสถานะ กันค่ากระพริบ
 #endif

@@ -121,9 +121,13 @@ void BeamTaskCode(void* pvParameters) {
 #ifdef ULTRASONIC
 #include <Ultrasonic.h>
 
-Ultrasonic us(US_TRIG_PIN, US_ECHO_PIN);
+// timeout และ maxDist มาจาก branch sensor-node: รอ echo 20 ms = ไกลสุด ~357 ซม. ถ้าไม่มี echo ไลบรารีจะคืนค่าใกล้ maxDist
+const unsigned int usTimeout = 20000UL;
+constexpr const unsigned int maxDist = usTimeout / CM / 2;
+
+Ultrasonic us(US_TRIG_PIN, US_ECHO_PIN, usTimeout);
 TaskHandle_t UltrasonicTask;
-QueueHandle_t UltrasonicQueue = NULL;
+QueueHandle_t UltrasonicQueue = NULL;   // ค่าดิบ (ซม.) ส่งไปเป็นอาร์เรย์ "ultrasonic" ไว้ debug
 
 // สรุปสถานะล่าสุดไว้ให้ telemetry ใช้ (gateway รอฟิลด์ occupied กับ dist_cm)
 volatile int usLastCm = -1;    // ระยะที่อ่านได้ล่าสุด, -1 = ยังไม่ได้อ่าน หรืออ่านไม่ได้
@@ -184,8 +188,8 @@ void UltrasonicTaskCode(void* pvParameters) {
   uint32_t n = 0;
   for (;;) {
     int value = us.read(CM);
-    // ไม่ได้ echo (ได้ 0 หรือ ~357) = อ่านไม่ได้ ไม่ใช่ระยะจริง ส่งเป็น 0 ตาม docs/message-format.md
-    if (value <= 0 || value >= US_MAX_CM) value = 0;
+    // ไม่ได้ echo (ได้ 0 หรือ ≥ 90% ของ maxDist) = อ่านไม่ได้ (branch sensor-node ใช้ -1, ที่นี่ใช้ 0 ตาม docs/message-format.md)
+    if (value <= 0 || value >= maxDist * 0.9) value = 0;
 
     if (value > 0) {
 #ifdef PEOPLE_FROM_US
@@ -212,7 +216,14 @@ void UltrasonicTaskCode(void* pvParameters) {
       usOccupied = 0;
     }
     // ถ้าพลาดแค่ครั้งสองครั้ง คงค่าเดิมไว้
-    if (++n % US_QUEUE_EVERY == 0) xQueueSend(UltrasonicQueue, &value, 0);
+    if (++n % US_QUEUE_EVERY == 0) {
+      // คิวเต็ม (ส่งไม่ถึง gateway หลายรอบ) → ทิ้งค่าเก่าสุด เก็บค่าใหม่ (จาก branch sensor-node)
+      if (uxQueueSpacesAvailable(UltrasonicQueue) == 0) {
+        int _;
+        xQueueReceive(UltrasonicQueue, &_, 0);
+      }
+      xQueueSend(UltrasonicQueue, &value, 0);
+    }
     delay(US_INTERVAL_MS);
   }
 }
@@ -221,17 +232,28 @@ void UltrasonicTaskCode(void* pvParameters) {
 #ifdef WATER_LEVEL
 // water level module ให้ค่า ADC สูงขึ้นเมื่อแผ่นเซ็นเซอร์เปียก เทียบกับ LEAK_THRESHOLD
 // เมื่อสถานะเปลี่ยน (แห้ง↔เปียก) ปลุก TelemetryTask ให้ส่งทันทีไม่ต้องรอครบ 10 วินาที
+// branch sensor-node ส่งค่า ADC ดิบเป็นอาร์เรย์ "waterlevel" (เก็บไว้ ใช้ดูตอนตั้ง LEAK_THRESHOLD)
+// เพิ่ม: แปลงเป็น "leak" 0/1 ที่ node เลย เพราะ gateway ใช้ field leak (docs/message-format.md) และส่งทันทีเมื่อสถานะเปลี่ยน
 TaskHandle_t WaterLevelTask;
+QueueHandle_t WaterlevelQueue = NULL;
 volatile int leakState = 0;      // 1 = พื้นเปียก
 volatile int waterLastAdc = 0;   // ค่า ADC ล่าสุด ไว้ดูตอน debug
 
 int readLeak() {
   int raw = analogRead(WATER_LEVEL_PIN);
   waterLastAdc = raw;
+  if (WaterlevelQueue != NULL) {
+    if (uxQueueSpacesAvailable(WaterlevelQueue) == 0) {
+      int _;
+      xQueueReceive(WaterlevelQueue, &_, 0);
+    }
+    xQueueSend(WaterlevelQueue, &raw, 0);
+  }
   return raw > LEAK_THRESHOLD ? 1 : 0;
 }
 
 void WaterLevelTaskCode(void* pvParameters) {
+  WaterlevelQueue = xQueueCreate(REPORT_INTERVAL_MS / WATER_LEVEL_INTERVAL_MS * (MAX_ATTEMPTS + 2), sizeof(int));
   int confirm = 0;
   for (;;) {
     int wet = readLeak();
@@ -244,7 +266,7 @@ void WaterLevelTaskCode(void* pvParameters) {
     } else {
       confirm = 0;
     }
-    delay(WATER_LEVEL_INTERVAL);
+    delay(WATER_LEVEL_INTERVAL_MS);
   }
 }
 #endif
@@ -272,7 +294,38 @@ void buildDocument(JsonDocument& doc) {
   doc["dist_cm"] = usLastCm < 0 ? 0 : usLastCm;  // 0 = อ่านไม่ได้ / ไม่มีอะไรในระยะ
 #endif
 #ifdef WATER_LEVEL
+  if (WaterlevelQueue != NULL) {
+    int value;
+    while (xQueueReceive(WaterlevelQueue, &value, (TickType_t)10) == pdTRUE) {
+      doc["waterlevel"].add(value);
+    }
+  }
   doc["leak"] = leakState;
+#endif
+}
+
+// ส่งไม่สำเร็จ: คืนข้อมูลที่ดึงออกมาแล้วกลับเข้าที่เดิม จะได้ส่งรอบหน้า ไม่หาย (โครงจาก branch sensor-node)
+void restoreStore(JsonDocument& doc) {
+#if defined(IR_BEAM) || defined(PEOPLE_FROM_US)
+  returnBeamCount(beamTaken);
+#endif
+#ifdef ULTRASONIC
+  if (UltrasonicQueue != NULL) {
+    JsonArray usData = doc["ultrasonic"];
+    for (int i = (int)usData.size() - 1; i >= 0 && uxQueueSpacesAvailable(UltrasonicQueue) > 0; i--) {
+      int data = usData[i];
+      xQueueSendToFront(UltrasonicQueue, &data, 0);
+    }
+  }
+#endif
+#ifdef WATER_LEVEL
+  if (WaterlevelQueue != NULL) {
+    JsonArray wlData = doc["waterlevel"];
+    for (int i = (int)wlData.size() - 1; i >= 0 && uxQueueSpacesAvailable(WaterlevelQueue) > 0; i--) {
+      int data = wlData[i];
+      xQueueSendToFront(WaterlevelQueue, &data, 0);
+    }
+  }
 #endif
 }
 
@@ -358,8 +411,9 @@ void TelemetryTaskCode(void* pvParameters) {
     doc["seq"] = seq;
     buildDocument(doc);
 
-    // ค่า ultrasonic ดิบเป็นข้อมูลเสริม ถ้าทำให้ข้อความยาวเกินขีดจำกัด ESP-NOW ก็ตัดทิ้ง
+    // ค่าดิบ (ultrasonic, waterlevel) เป็นข้อมูลเสริม ถ้าทำให้ข้อความยาวเกินขีดจำกัด ESP-NOW ก็ตัดทิ้ง
     if (measureJson(doc) > ESPNOW_MAX_LEN) doc.remove("ultrasonic");
+    if (measureJson(doc) > ESPNOW_MAX_LEN) doc.remove("waterlevel");
 
     char buf[ESPNOW_MAX_LEN + 1];
     size_t len = serializeJson(doc, buf, sizeof(buf));
@@ -376,9 +430,7 @@ void TelemetryTaskCode(void* pvParameters) {
     if (ok) {
       failStreak = 0;
     } else {
-#if defined(IR_BEAM) || defined(PEOPLE_FROM_US)
-      returnBeamCount(beamTaken);  // ส่งไม่สำเร็จ เก็บจำนวนคนไว้ส่งรอบหน้า
-#endif
+      restoreStore(doc);  // ส่งไม่สำเร็จ เก็บจำนวนคนและค่าดิบไว้ส่งรอบหน้า
       if (++failStreak >= FAILS_BEFORE_RESCAN) {
         Serial.println("Gateway unreachable, rescanning channel...");
         findGatewayChannel();

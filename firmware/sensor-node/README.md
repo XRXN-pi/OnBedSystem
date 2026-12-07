@@ -31,3 +31,20 @@ Some ESP32 boards do not enter download mode by themselves: hold **BOOT** for th
 
 - KY-032 pin labels can be printed in the wrong order: check by function (+ / GND / OUT), the power LED must light.
 - KY-032 on 5V outputs 5V: put a 10k/20k divider on OUT before GPIO27, or power it from 3V3.
+
+## ที่มาของโค้ด (สำหรับคนที่เขียน branch `sensor-node`)
+
+โค้ดใน `main` ต่อยอดจาก branch `sensor-node` (Chris Sophos) ทั้งหมด และ merge commit ล่าสุดของ branch แล้ว:
+
+| ของเดิมใน branch `sensor-node` | ใน `main` ตอนนี้ |
+| --- | --- |
+| โครงโปรเจค, env `wc1`/`wc2`/`test`, `NODE_IDN` เลือกเซ็นเซอร์, `OPT_TELEM` | ใช้เหมือนเดิม |
+| ESP-NOW + ACK + ส่งซ้ำ + สแกนหา channel | ใช้เหมือนเดิม |
+| `usTimeout` / `maxDist` และตัดค่าที่ ≥ 90% ของ `maxDist` | ใช้เหมือนเดิม แต่ส่ง `0` แทน `-1` ตาม `docs/message-format.md` |
+| คิวค่าดิบ ultrasonic ทิ้งค่าเก่าสุดเมื่อเต็ม | ใช้เหมือนเดิม (เก็บ 1 ค่า/วินาที เป็นตัวเลข ไม่ใช่ object เพราะข้อความ ESP-NOW ยาวได้ไม่เกิน 250 byte) |
+| `restoreStore()` คืนข้อมูลเข้าคิวเมื่อส่งไม่สำเร็จ | ใช้เหมือนเดิม (แก้ index เริ่มที่ `size() - 1`) |
+| คิว ADC ดิบ water level ส่งเป็น `"waterlevel"` | ใช้เหมือนเดิม และเพิ่ม `"leak"` 0/1 ที่ gateway ใช้ ส่งทันทีเมื่อเปลี่ยนสถานะ |
+| `WATER_LEVEL_INTERVAL_MS` = 1000 | ใช้ชื่อเดิม ตั้ง 500 เพื่อให้แจ้งพื้นเปียกภายใน ~1 วินาที |
+| `occupied` ต่อค่า | ส่ง `occupied` และ `dist_cm` ค่าล่าสุดที่ระดับบนของ JSON เพราะ gateway อ่าน field นี้ |
+
+สิ่งที่เพิ่มหลังติดตั้งจริง (6–7 ธ.ค.): นับคนด้วย KY-032 + ultrasonic ร่วมกันพร้อมกรองสัญญาณรบกวน, แยกคนกับสิ่งของจากระยะที่นิ่ง, `leak` ยืนยัน 2 ครั้งก่อนเปลี่ยนสถานะ ผลทดสอบดู `docs/test-plan.md` (T1, T3, T8)
